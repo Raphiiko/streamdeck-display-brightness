@@ -28,8 +28,11 @@ export interface BrightnessButtonSettings {
   /** Array of values for 'cycle' mode (default: [0, 25, 50, 75, 100]) */
   cycleValues?: number[];
 
+  /** Draw the monitor screen as an outline when brightness is low (default: false) */
+  outlineWhenDim?: boolean;
+
   // Index signature required by Stream Deck SDK's JsonObject constraint
-  [key: string]: string | number | string[] | number[] | undefined;
+  [key: string]: string | number | boolean | string[] | number[] | undefined;
 }
 
 export interface GlobalSettings {

@@ -11,6 +11,8 @@ import { Subscription } from 'rxjs';
 import { BrightnessButtonSettings } from '../types/settings';
 import { MonitorManager } from '../services/monitor-manager';
 import { BrightnessStore } from '../services/brightness-store';
+import { DEFAULT_OUTLINE_WHEN_DIM } from '../globals';
+import { createBrightnessSvg, isHighBrightness } from './brightness-button-image';
 
 interface KeyActionMethods {
   id: string;
@@ -210,40 +212,6 @@ export class BrightnessButtonAction extends SingletonAction<BrightnessButtonSett
     await this.updateDisplayWithValue(ev, settings, brightness);
   }
 
-  private getBrightnessIcon(): string {
-    // Inline SVG icon (scaled down from 512x512 to fit in the button)
-    const iconSize = 64;
-    const scale = iconSize / 512;
-
-    return `
-      <g transform="translate(${72 - 256 * scale}, ${72 - 256 * scale}) scale(${scale})">
-        <defs>
-          <mask id="brightness-cutout">
-            <rect width="512" height="512" fill="white"/>
-            <g fill="black" transform="translate(256, 220)">
-              <circle cx="0" cy="0" r="32" />
-              <g stroke="black" stroke-width="14" stroke-linecap="round">
-                <line x1="0" y1="-55" x2="0" y2="-75" />
-                <line x1="38.89" y1="-38.89" x2="53.03" y2="-53.03" />
-                <line x1="55" y1="0" x2="75" y2="0" />
-                <line x1="38.89" y1="38.89" x2="53.03" y2="53.03" />
-                <line x1="0" y1="55" x2="0" y2="75" />
-                <line x1="-38.89" y1="38.89" x2="-53.03" y2="53.03" />
-                <line x1="-55" y1="0" x2="-75" y2="0" />
-                <line x1="-38.89" y1="-38.89" x2="-53.03" y2="-53.03" />
-              </g>
-            </g>
-          </mask>
-        </defs>
-        <g fill="#ffffff" mask="url(#brightness-cutout)">
-          <rect x="56" y="80" width="400" height="280" rx="30" />
-          <rect x="226" y="360" width="60" height="25" />
-          <rect x="156" y="385" width="200" height="30" rx="4" />
-        </g>
-      </g>
-    `;
-  }
-
   private async updateDisplayPlaceholder(ev: { action: KeyActionMethods }): Promise<void> {
     const size = 144;
     const fontSize = 20;
@@ -263,32 +231,15 @@ export class BrightnessButtonAction extends SingletonAction<BrightnessButtonSett
     await ev.action.setImage(imageData);
   }
 
-  private createBrightnessSvg(percentage: number): string {
-    const size = 144;
-    const percentageFontSize = 24;
-
-    const svg = `<svg width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg">
-      <rect width="100%" height="100%" fill="#000000" rx="0"/>
-
-      <!-- Percentage at top -->
-      <text x="${size / 2}" y="20" text-anchor="middle" dominant-baseline="hanging"
-            font-family="Arial, sans-serif" font-size="${percentageFontSize}" font-weight="bold"
-            fill="#ffffff">${percentage}%</text>
-
-      <!-- Brightness icon in center -->
-      ${this.getBrightnessIcon()}
-    </svg>`;
-
-    return `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
-  }
-
   private async updateDisplayWithValue(
     ev: { action: KeyActionMethods; payload: { settings: BrightnessButtonSettings } },
     settings: BrightnessButtonSettings,
     brightness: number
   ): Promise<void> {
     const percentage = Math.round(brightness);
-    const svg = this.createBrightnessSvg(percentage);
-    await ev.action.setImage(svg);
+    const outlineWhenDim = settings.outlineWhenDim ?? DEFAULT_OUTLINE_WHEN_DIM;
+    const outlined = outlineWhenDim && !isHighBrightness(settings, percentage);
+    const svg = createBrightnessSvg(percentage, outlined);
+    await ev.action.setImage(`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`);
   }
 }

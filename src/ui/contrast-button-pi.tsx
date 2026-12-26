@@ -19,6 +19,7 @@ const DEFAULT_SETTINGS: Required<BrightnessButtonSettings> = {
   toggleValue1: 0,
   toggleValue2: 100,
   cycleValues: [0, 25, 50, 75, 100],
+  outlineWhenDim: false, // Only used by brightness keys
 };
 
 const DEFAULT_GLOBAL_SETTINGS: GlobalSettings = {
