@@ -6,6 +6,7 @@ import {
   DEFAULT_DDC_WRITE_THROTTLE_MS,
   DEFAULT_ENFORCEMENT_DURATION_MS,
   DEFAULT_ENFORCEMENT_INTERVAL_MS,
+  DEFAULT_OUTLINE_WHEN_DIM,
 } from '../globals';
 import type { BrightnessButtonSettings, GlobalSettings } from '../types/settings';
 import { usePropertyInspectorSettings } from './hooks/usePropertyInspectorSettings';
@@ -19,6 +20,7 @@ const DEFAULT_SETTINGS: Required<BrightnessButtonSettings> = {
   toggleValue1: 0,
   toggleValue2: 100,
   cycleValues: [0, 25, 50, 75, 100],
+  outlineWhenDim: DEFAULT_OUTLINE_WHEN_DIM,
 };
 
 const DEFAULT_GLOBAL_SETTINGS: GlobalSettings = {
@@ -234,6 +236,32 @@ function BrightnessButtonPI() {
       )
     ),
     renderModeSettings(),
+    h(
+      'div',
+      { className: 'sdpi-item' },
+      h('div', { className: 'sdpi-item-label' }, 'Appearance'),
+      h(
+        'label',
+        { className: 'sdpi-item-value sdpi-item-group' },
+        h('input', {
+          type: 'checkbox',
+          id: 'outline-when-dim',
+          checked: resolvedSettings.outlineWhenDim,
+          onChange: (e: Event) => {
+            const target = e.target as HTMLInputElement;
+            updateSettings({ outlineWhenDim: target.checked });
+          },
+        }),
+        'Outline screen when dim'
+      ),
+      h(
+        'div',
+        { className: 'sdpi-info' },
+        resolvedSettings.operationMode === 'toggle'
+          ? 'Filled screen at the higher toggle value, outlined otherwise.'
+          : 'Filled screen at 50% or above, outlined below.'
+      )
+    ),
     h(AdvancedSettings, {
       settings: globalSettings,
       onSettingChange: updateGlobalSetting,

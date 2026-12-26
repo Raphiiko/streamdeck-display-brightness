@@ -70,6 +70,8 @@ Works with any Stream Deck model. Choose from multiple modes to control your bri
 
 Control individual displays or all monitors at once.
 
+Turn on **Outline screen when dim** to draw the monitor screen as an outline while brightness is low, and filled while it's high (the higher toggle value in Toggle mode, otherwise 50% or above).
+
 </td>
 <td width="50%">
 
