@@ -58,6 +58,14 @@ export class ContrastButtonAction extends SingletonAction<BrightnessButtonSettin
       return;
     }
 
+    // These modes depend on the current value. Right after startup it may not have been
+    // read yet, and assuming 0 would make the display jump to near-black.
+    const isRelative = ['increase', 'decrease', 'toggle'].includes(settings.operationMode ?? '');
+    if (isRelative && !this.contrastStore.isAnyContrastKnown(monitorIds)) {
+      await ev.action.showAlert();
+      return;
+    }
+
     const currentContrast = await this.getCurrentContrast(monitorIds);
     const newContrast = this.calculateNewContrast(ev.action.id, settings, currentContrast);
 

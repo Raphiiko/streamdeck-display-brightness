@@ -21,6 +21,7 @@ function clamp(value: number, min: number, max: number): number {
 export interface MonitorContrastState {
   realContrast: number;
   virtualContrast: number;
+  isKnown: boolean; // False until read from the monitor or set by the user
   lastUserUpdate: number;
   maxContrast: number;
 }
@@ -29,6 +30,13 @@ interface EnforcementState {
   targetContrast: number;
   startTime: number;
   subscription: Subscription;
+}
+
+/** Average over the monitors whose contrast is known, so unread ones don't count as 0. */
+function averageContrast(states: MonitorContrastState[]): number {
+  const known = states.filter((state) => state.isKnown);
+  if (known.length === 0) return 0;
+  return known.reduce((sum, state) => sum + state.virtualContrast, 0) / known.length;
 }
 
 export class ContrastStore {
@@ -78,6 +86,7 @@ export class ContrastStore {
       state$ = new BehaviorSubject<MonitorContrastState>({
         realContrast: 0,
         virtualContrast: 0,
+        isKnown: false,
         lastUserUpdate: 0,
         maxContrast: 100,
       });
@@ -105,6 +114,7 @@ export class ContrastStore {
       realContrast: normalizedContrast,
       maxContrast,
       virtualContrast: shouldUpdateVirtual ? normalizedContrast : current.virtualContrast,
+      isKnown: true,
     });
   }
 
@@ -118,6 +128,7 @@ export class ContrastStore {
     state$.next({
       ...current,
       virtualContrast: clampedContrast,
+      isKnown: true,
       lastUserUpdate: now,
     });
 
@@ -179,11 +190,11 @@ export class ContrastStore {
   getAverageVirtualContrast(monitorIds: string[]): number {
     if (monitorIds.length === 0) return 0;
 
-    const values = monitorIds
-      .map((id) => this.monitorStates.get(id)?.getValue().virtualContrast)
-      .filter((v): v is number => v !== undefined);
-
-    return values.length > 0 ? values.reduce((sum, v) => sum + v, 0) / values.length : 0;
+    return averageContrast(
+      monitorIds
+        .map((id) => this.monitorStates.get(id)?.getValue())
+        .filter((state) => state !== undefined)
+    );
   }
 
   getAverageVirtualContrast$(monitorIds: string[]): Observable<number> {
@@ -191,17 +202,17 @@ export class ContrastStore {
       return new BehaviorSubject(0).asObservable();
     }
 
-    const observables = monitorIds.map((id) =>
-      this.getOrCreateMonitorState(id).pipe(map((state) => state.virtualContrast))
-    );
+    const observables = monitorIds.map((id) => this.getOrCreateMonitorState(id));
 
-    return combineLatest(observables).pipe(
-      map((values) => {
-        const sum = values.reduce((acc, val) => acc + val, 0);
-        return values.length > 0 ? sum / values.length : 0;
-      }),
-      distinctUntilChanged()
-    );
+    return combineLatest(observables).pipe(map(averageContrast), distinctUntilChanged());
+  }
+
+  /**
+   * Whether the contrast of at least one of these monitors is known. Until then there is
+   * no meaningful current value to adjust from.
+   */
+  isAnyContrastKnown(monitorIds: string[]): boolean {
+    return monitorIds.some((id) => this.monitorStates.get(id)?.getValue().isKnown);
   }
 
   virtualToRaw(monitorId: string, virtualContrast: number): number {
