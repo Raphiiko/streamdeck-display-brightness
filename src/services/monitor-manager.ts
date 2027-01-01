@@ -84,6 +84,11 @@ export class MonitorManager {
   private brightnessPollTimer: ReturnType<typeof setInterval> | null = null;
   private monitorPollTimer: ReturnType<typeof setInterval> | null = null;
 
+  // Reading a monitor while displays are being enumerated can garble its DDC/CI replies,
+  // so polls and refreshes must not overlap.
+  private activePoll: Promise<void> | null = null;
+  private activeRefresh: Promise<void> | null = null;
+
   private pollResultSubject = new Subject<{
     monitorId: string;
     brightness: number;
@@ -320,6 +325,26 @@ export class MonitorManager {
 
   // ─── Private Methods ────────────────────────────────────────────────
 
+  /** Refresh the monitor list, after letting any running poll finish. */
+  private refreshMonitors(): Promise<void> {
+    this.activeRefresh ??= (async () => {
+      await this.activePoll;
+      await this.doRefreshMonitors();
+    })().finally(() => {
+      this.activeRefresh = null;
+    });
+    return this.activeRefresh;
+  }
+
+  /** Poll all monitors, unless a refresh or another poll is still running. */
+  private async pollBrightness(): Promise<void> {
+    if (this.activeRefresh || this.activePoll) return;
+    this.activePoll = this.doPollBrightness().finally(() => {
+      this.activePoll = null;
+    });
+    await this.activePoll;
+  }
+
   /**
    * Refresh the full monitor list. Enumerates monitors from ddc-node,
    * correlates WinAPI monitors with registry EDID data, tests each for brightness
@@ -329,7 +354,7 @@ export class MonitorManager {
    * kept in the list (marked unavailable) rather than being removed. This
    * prevents UI churn from transient DDC/CI communication failures.
    */
-  private async refreshMonitors(): Promise<void> {
+  private async doRefreshMonitors(): Promise<void> {
     try {
       const { resolved, physicalMapping, registryInfo } = await this.enumerateAll();
       const resolvedDebugEntries = resolved.map((monitor) =>
@@ -705,7 +730,7 @@ export class MonitorManager {
   /**
    * Poll brightness for all known monitors.
    */
-  private async pollBrightness(): Promise<void> {
+  private async doPollBrightness(): Promise<void> {
     for (const monitor of this.monitors) {
       const cached = this.monitorInfoCache.find((m) => m.id === monitor.id);
 
