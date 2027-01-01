@@ -22,6 +22,7 @@ function clamp(value: number, min: number, max: number): number {
 export interface MonitorBrightnessState {
   realBrightness: number; // From polling
   virtualBrightness: number; // Used for display and writes
+  isKnown: boolean; // False until read from the monitor or set by the user
   lastUserUpdate: number; // Timestamp of last user-initiated change
   maxBrightness: number; // Max value from DDC (for scaling)
 }
@@ -31,6 +32,13 @@ interface EnforcementState {
   targetBrightness: number;
   startTime: number;
   subscription: Subscription;
+}
+
+/** Average over the monitors whose brightness is known, so unread ones don't count as 0. */
+function averageBrightness(states: MonitorBrightnessState[]): number {
+  const known = states.filter((state) => state.isKnown);
+  if (known.length === 0) return 0;
+  return known.reduce((sum, state) => sum + state.virtualBrightness, 0) / known.length;
 }
 
 export class BrightnessStore {
@@ -95,6 +103,7 @@ export class BrightnessStore {
       state$ = new BehaviorSubject<MonitorBrightnessState>({
         realBrightness: 0,
         virtualBrightness: 0,
+        isKnown: false,
         lastUserUpdate: 0,
         maxBrightness: 100,
       });
@@ -134,6 +143,7 @@ export class BrightnessStore {
       realBrightness: normalizedBrightness,
       maxBrightness,
       virtualBrightness: shouldUpdateVirtual ? normalizedBrightness : current.virtualBrightness,
+      isKnown: true,
     });
   }
 
@@ -151,6 +161,7 @@ export class BrightnessStore {
     state$.next({
       ...current,
       virtualBrightness: clampedBrightness,
+      isKnown: true,
       lastUserUpdate: now,
     });
 
@@ -257,11 +268,11 @@ export class BrightnessStore {
   getAverageVirtualBrightness(monitorIds: string[]): number {
     if (monitorIds.length === 0) return 0;
 
-    const values = monitorIds
-      .map((id) => this.monitorStates.get(id)?.getValue().virtualBrightness)
-      .filter((v): v is number => v !== undefined);
-
-    return values.length > 0 ? values.reduce((sum, v) => sum + v, 0) / values.length : 0;
+    return averageBrightness(
+      monitorIds
+        .map((id) => this.monitorStates.get(id)?.getValue())
+        .filter((state) => state !== undefined)
+    );
   }
 
   /**
@@ -273,17 +284,17 @@ export class BrightnessStore {
       return new BehaviorSubject(0).asObservable();
     }
 
-    const observables = monitorIds.map((id) =>
-      this.getOrCreateMonitorState(id).pipe(map((state) => state.virtualBrightness))
-    );
+    const observables = monitorIds.map((id) => this.getOrCreateMonitorState(id));
 
-    return combineLatest(observables).pipe(
-      map((values) => {
-        const sum = values.reduce((acc, val) => acc + val, 0);
-        return values.length > 0 ? sum / values.length : 0;
-      }),
-      distinctUntilChanged()
-    );
+    return combineLatest(observables).pipe(map(averageBrightness), distinctUntilChanged());
+  }
+
+  /**
+   * Whether the brightness of at least one of these monitors is known. Until then there is
+   * no meaningful current value to adjust from.
+   */
+  isAnyBrightnessKnown(monitorIds: string[]): boolean {
+    return monitorIds.some((id) => this.monitorStates.get(id)?.getValue().isKnown);
   }
 
   /**

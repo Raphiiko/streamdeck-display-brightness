@@ -58,6 +58,14 @@ export class BrightnessButtonAction extends SingletonAction<BrightnessButtonSett
       return;
     }
 
+    // These modes depend on the current value. Right after startup it may not have been
+    // read yet, and assuming 0 would make the display jump to near-black.
+    const isRelative = ['increase', 'decrease', 'toggle'].includes(settings.operationMode ?? '');
+    if (isRelative && !this.brightnessStore.isAnyBrightnessKnown(monitorIds)) {
+      await ev.action.showAlert();
+      return;
+    }
+
     const currentBrightness = await this.getCurrentBrightness(monitorIds);
     const newBrightness = this.calculateNewBrightness(ev.action.id, settings, currentBrightness);
 

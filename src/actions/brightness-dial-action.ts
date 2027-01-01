@@ -60,6 +60,17 @@ export class BrightnessDialAction extends SingletonAction<BrightnessSettings> {
 
     if (selectedMonitors.length === 0) return;
 
+    // Right after startup the current value may not have been read yet. Assuming 0 would
+    // make the display jump to near-black.
+    const isKnown =
+      mode === 'contrast'
+        ? this.contrastStore.isAnyContrastKnown(selectedMonitors)
+        : this.brightnessStore.isAnyBrightnessKnown(selectedMonitors);
+    if (!isKnown) {
+      await ev.action.showAlert();
+      return;
+    }
+
     const currentValue = this.getAverageControlValue(mode, selectedMonitors);
     const delta = ev.payload.ticks * stepSize;
     const newValue = Math.max(0, Math.min(100, currentValue + delta));

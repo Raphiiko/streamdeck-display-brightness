@@ -145,6 +145,8 @@ export class MonitorManager {
 
   async initialize(): Promise<void> {
     await this.refreshMonitors();
+    // Read the current values now, so actions don't have to wait for the first timed poll.
+    await this.pollBrightness();
   }
 
   getMonitors(): MonitorInfo[] {
